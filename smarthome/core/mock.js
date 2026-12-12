@@ -1,4 +1,10 @@
 // Mod demo: dispozitive simulate, cu aceeași formă a datelor ca Tuya Cloud.
+// Universal: Node și aplicația Android.
+(function (root, factory) {
+  const m = factory();
+  if (typeof module === 'object' && module.exports) module.exports = m;
+  else Object.assign(root, m);
+})(typeof self !== 'undefined' ? self : this, function () {
 'use strict';
 
 const int = (code, name, min, max, step = 1, scale = 0, unit = '') => ({
@@ -104,4 +110,5 @@ class MockClient {
   }
 }
 
-module.exports = { MockClient };
+return { MockClient };
+});

@@ -7,10 +7,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Casa Smart</title>
-  <link rel="manifest" href="/manifest.webmanifest">
-  <link rel="icon" href="/icon.svg" type="image/svg+xml">
-  <link rel="apple-touch-icon" href="/icon.svg">
-  <link rel="stylesheet" href="/style.css">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
   <header class="top">
@@ -37,6 +37,7 @@
     <section id="view-settings" class="view">
       <h2 class="section-title">Setări</h2>
       <div class="panel" id="settings-info"></div>
+      <div class="panel" id="tuya-panel" hidden></div>
       <div class="panel">
         <h3>Camere</h3>
         <p class="muted small">Camerele se țin pe acest telefon. Alege camera fiecărui dispozitiv din ecranul lui.</p>
@@ -83,6 +84,6 @@
   </div>
 
   <div id="toast" class="toast" hidden></div>
-  <script src="/app.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>

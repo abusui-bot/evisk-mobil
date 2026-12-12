@@ -22,6 +22,11 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const devName = (d) => cfg.names[d.id] || d.name || 'Dispozitiv';
 
 async function api(path, opts = {}) {
+  if (window.LocalBackend) { // aplicația Android: fără server, direct la Tuya Cloud
+    const r = await window.LocalBackend.handle(opts.method || 'GET', path, opts.body ? JSON.parse(opts.body) : null);
+    if (r.status >= 400) throw new Error(r.data.error || `Eroare ${r.status}`);
+    return r.data;
+  }
   const headers = { 'Content-Type': 'application/json' };
   const key = localStorage.getItem('casa-smart-key');
   if (key) headers['x-app-key'] = key;
@@ -503,12 +508,13 @@ function sheetEvents() {
 
 // ---------- Scene ----------
 async function loadScenes() {
-  const box = $('#scene-list');
+  let box = $('#scene-list');
   if (!S.info?.scenes) {
-    box.outerHTML = `<div id="scene-list" class="empty">Scenele necesită <b>TUYA_UID</b> în fișierul .env al serverului.<br>
+    box.outerHTML = `<div id="scene-list" class="empty">Scenele necesită ${S.info?.local ? '<b>UID</b>-ul contului în Setări' : '<b>TUYA_UID</b> în fișierul .env al serverului'}.<br>
       <span class="small">Îl găsești în Tuya IoT Platform → proiect → Devices → Link App Account (coloana UID).</span></div>`;
     return;
   }
+  if (!box.classList.contains('grid')) { box.outerHTML = '<div id="scene-list" class="grid scenes"></div>'; box = $('#scene-list'); }
   try {
     S.scenes = await api('/scenes');
   } catch (e) { box.innerHTML = `<p class="error">${esc(e.message)}</p>`; return; }
@@ -525,13 +531,81 @@ function renderSettings() {
   $('#settings-info').innerHTML = `<h3>Conexiune</h3>
     <dl class="kv"><dt>Mod</dt><dd>${i.mode === 'demo' ? 'Demo (dispozitive simulate)' : 'Tuya Cloud'}</dd>
     <dt>Dispozitive</dt><dd>${S.devices.length}</dd><dt>Scene</dt><dd>${i.scenes ? 'disponibile' : 'necesită TUYA_UID'}</dd></dl>
-    ${i.mode === 'demo' ? '<p class="muted small" style="margin-top:10px">Pune cheile Tuya în fișierul <b>.env</b> de pe server și repornește-l ca să vezi dispozitivele tale reale. Pașii sunt în README.md.</p>' : ''}`;
+    ${i.mode === 'demo' ? `<p class="muted small" style="margin-top:10px">${i.local
+      ? 'Completează contul Tuya mai jos ca să vezi dispozitivele tale reale.'
+      : 'Pune cheile Tuya în fișierul <b>.env</b> de pe server și repornește-l ca să vezi dispozitivele tale reale. Pașii sunt în README.md.'}</p>` : ''}`;
+  renderTuyaPanel();
   $('#room-editor').innerHTML = cfg.rooms.map((r) =>
     `<div class="room-item"><span>${esc(r)} <span class="muted small">(${Object.values(cfg.deviceRoom).filter((x) => x === r).length})</span></span>
      <button data-del-room="${esc(r)}">Șterge</button></div>`).join('') || '<p class="muted small">Nicio cameră încă.</p>';
   $('#show-hidden').checked = cfg.showHidden;
   $('#logout-panel').hidden = !i.auth;
 }
+
+// ---------- Cont Tuya (doar în aplicația Android) ----------
+function renderTuyaPanel() {
+  const box = $('#tuya-panel');
+  if (!window.LocalBackend) { box.hidden = true; return; }
+  box.hidden = false;
+  const c = window.LocalBackend.getConfig() || { region: 'eu' };
+  const regions = [['eu', 'Europa Centrală'], ['weu', 'Europa de Vest'], ['us', 'America'], ['cn', 'China'], ['in', 'India']];
+  box.innerHTML = `<h3>Cont Tuya / Smart Life</h3>
+    <p class="muted small">Cheile proiectului din iot.tuya.com (Cloud → proiectul tău → Overview). Rămân doar pe acest telefon.</p>
+    <form id="tuya-form">
+      <div class="row"><input id="t-id" placeholder="Access ID / Client ID" value="${esc(c.accessId || '')}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <div class="row"><input id="t-secret" type="password" placeholder="Access Secret / Client Secret" value="${esc(c.accessSecret || '')}" autocomplete="off"></div>
+      <div class="row"><select id="t-region">${regions.map(([k, n]) => `<option value="${k}" ${c.region === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+      <div class="row"><input id="t-uid" placeholder="UID cont aplicație (opțional, pentru scene)" value="${esc(c.uid || '')}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <div class="row"><button type="button" class="btn" id="t-test">Testează</button><button class="btn primary" style="flex:1">Salvează</button></div>
+      ${c.accessId ? '<div class="row"><button type="button" class="btn danger" id="t-clear">Șterge contul (revino la demo)</button></div>' : ''}
+      <p id="t-msg" class="muted small" style="margin-top:10px"></p>
+    </form>`;
+}
+function tuyaFormValues() {
+  return { accessId: $('#t-id').value.trim(), accessSecret: $('#t-secret').value.trim(),
+    region: $('#t-region').value, uid: $('#t-uid').value.trim() };
+}
+async function applyBackendChange() {
+  S.devices = []; S.loaded = false; S.scenes = null;
+  S.info = await api('/info');
+  renderDevices(); renderSettings();
+  await refresh(true);
+  renderSettings();
+}
+function tuyaEvents() {
+  const box = $('#tuya-panel');
+  const msg = (t, err) => { const m = $('#t-msg'); m.textContent = t; m.className = (err ? 'error' : 'muted') + ' small'; };
+  box.addEventListener('click', async (e) => {
+    if (e.target.id === 't-test') {
+      const c = tuyaFormValues();
+      if (!c.accessId || !c.accessSecret) return msg('Completează Access ID și Access Secret.', true);
+      msg('Se verifică…');
+      try { const n = await window.LocalBackend.test(c); msg(`Conexiune reușită: ${n} dispozitive găsite.`); }
+      catch (err) { msg(err.message, true); }
+    }
+    if (e.target.id === 't-clear') {
+      window.LocalBackend.setConfig(null);
+      toast('Cont șters – mod demo');
+      await applyBackendChange();
+    }
+  });
+  box.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const c = tuyaFormValues();
+    if (!c.accessId || !c.accessSecret) return msg('Completează Access ID și Access Secret.', true);
+    window.LocalBackend.setConfig(c);
+    toast('Cont salvat');
+    await applyBackendChange();
+  });
+}
+
+// Butonul „Înapoi” de pe Android: închide întâi ecranele deschise
+window.onAndroidBack = function () {
+  if (S.sheet) { closeSheet(); return true; }
+  const active = document.querySelector('.tabs button.active');
+  if (active && active.dataset.view !== 'devices') { document.querySelector('.tabs [data-view="devices"]').click(); return true; }
+  return false;
+};
 
 // ---------- Autentificare ----------
 function showLogin() { $('#login').hidden = false; $('#login-pass').focus(); }
@@ -600,7 +674,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (card && e.target === card && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openSheet(card.dataset.id); }
   });
 
-  $('#scene-list').addEventListener('click', async (e) => {
+  $('#view-scenes').addEventListener('click', async (e) => {
     const c = e.target.closest('[data-scene]');
     if (!c) return;
     c.classList.add('fired');
@@ -616,6 +690,7 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#sheet-backdrop').addEventListener('click', closeSheet);
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.sheet) closeSheet(); });
   sheetEvents();
+  tuyaEvents();
 
   $('#add-room').addEventListener('submit', (e) => {
     e.preventDefault();
@@ -645,5 +720,5 @@ document.addEventListener('DOMContentLoaded', () => {
   init();
   setInterval(() => { if (document.visibilityState === 'visible' && $('#login').hidden) refresh(); }, 10000);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refresh(); });
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
 });

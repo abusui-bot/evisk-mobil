@@ -13,6 +13,32 @@ Aplicație smart home (web, instalabilă pe telefon) pentru becuri, prize, într
 
 Controalele se construiesc automat din specificația fiecărui dispozitiv, deci și dispozitivele neprevăzute primesc butoane/slidere potrivite.
 
+Două variante, cu aceeași interfață:
+
+- **Aplicație Android (`CasaSmart.apk`)**: se instalează pe telefon și vorbește **direct** cu Tuya Cloud, fără niciun server. Cheile se completează în aplicație, la Setări.
+- **Server + browser/PWA**: `server.js` rulează pe un PC sau Raspberry Pi și deschizi aplicația din browser, de pe orice telefon (inclusiv iPhone).
+
+## Aplicația Android
+
+1. Descarcă `smarthome/CasaSmart.apk` pe telefon și deschide-l. Android cere o singură dată permisiunea de a instala aplicații din surse necunoscute (din browser sau din managerul de fișiere).
+2. Aplicația pornește în **mod demo**. Ca să vezi dispozitivele tale, fă pașii de mai jos din „Legarea dispozitivelor tale reale” (1–5), apoi în aplicație: **Setări → Cont Tuya / Smart Life** → Access ID, Access Secret, regiunea, UID → **Testează** → **Salvează**.
+
+Cerințe: Android 7.0 sau mai nou. Cheile rămân doar pe telefon. Aplicația are nevoie doar de permisiunea de Internet.
+
+### Construirea APK-ului
+
+Fără Android Studio sau Gradle, cu uneltele din Ubuntu/Debian:
+
+```bash
+sudo apt install default-jdk aapt dalvik-exchange zipalign apksigner android-sdk-platform-23
+smarthome/android/build.sh                  # → smarthome/CasaSmart.apk
+VERSION_NAME=1.0.1 VERSION_CODE=2 smarthome/android/build.sh   # versiune nouă
+```
+
+La prima rulare se creează cheia de semnare `android/keystore/casasmart.jks` (nu e pusă în git). **Păstreaz-o**: o actualizare se instalează peste aplicația existentă doar dacă e semnată cu aceeași cheie; altfel trebuie dezinstalată versiunea veche (și se pierd setările). Pentru altă cheie: `KEYSTORE=/cale/cheie.jks KS_PASS=parola`.
+
+Cum e făcută: `android/src/.../MainActivity.java` este un WebView care încarcă interfața din `assets/www` (copiată din `public/` la build) și oferă o punte Java pentru cereri HTTPS și semnătura HMAC. `android/www/local-backend.js` ține locul serverului, folosind același cod din `core/` ca și `server.js`.
+
 ## Cum funcționează
 
 ```
@@ -21,7 +47,7 @@ Telefon (browser / PWA)  ──►  server.js (PC, laptop, Raspberry Pi)  ──
 
 Serverul ține cheile Tuya (nu ajung pe telefon) și semnează cererile către Tuya Cloud. Nu are dependențe – e nevoie doar de **Node.js 18+**.
 
-## Pornire rapidă (mod demo)
+## Varianta cu server: pornire rapidă (mod demo)
 
 ```bash
 cd smarthome
@@ -42,7 +68,7 @@ De pe telefon, în aceeași rețea Wi-Fi: `http://IP-UL-CALCULATORULUI:8080`, ap
 3. În proiect, pe tab-ul **Overview**, copiază **Access ID/Client ID** și **Access Secret/Client Secret**.
 4. Tab-ul **Devices → Link App Account → Add App Account**: apare un cod QR. Deschide **Smart Life** pe telefon → **Eu (Me)** → iconița de scanare din dreapta sus → scanează codul. Toate dispozitivele din cont apar în listă.
 5. Tot acolo copiază **UID**-ul contului (necesar pentru scene).
-6. În folderul `smarthome` copiază `.env.example` ca `.env` și completează:
+6. *(Aplicația Android: completezi aceste date în Setări și ai terminat.)* Pentru server, în folderul `smarthome` copiază `.env.example` ca `.env` și completează:
 
    ```env
    TUYA_ACCESS_ID=xxxxxxxxxxxxxxxx
@@ -85,10 +111,13 @@ pm2 save && pm2 startup
 
 | Fișier | Rol |
 |---|---|
-| `server.js` | server HTTP, API-ul aplicației, încărcare `.env` |
-| `tuya.js` | client Tuya Cloud OpenAPI (semnătură HMAC-SHA256, token, dispozitive, comenzi, scene) |
-| `mock.js` | dispozitivele simulate pentru modul demo |
+| `CasaSmart.apk` | aplicația Android gata de instalat |
+| `server.js` | server HTTP, încărcare `.env` |
+| `core/tuya.js` | client Tuya Cloud OpenAPI (semnătură HMAC-SHA256, token, dispozitive, comenzi, scene) |
+| `core/mock.js` | dispozitivele simulate pentru modul demo |
+| `core/router.js` | rutele API, comune serverului și aplicației Android |
 | `public/` | interfața (HTML/CSS/JS fără framework, PWA) |
+| `android/` | proiectul Android și `build.sh` |
 
 ## API intern
 
